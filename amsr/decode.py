@@ -117,6 +117,56 @@ def _repair_123_triazines(mol):
     return bool(centers)
 
 
+_SANITIZE = Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_CLEANUPCHIRALITY
+
+
+def _demote_aromatic(mol, indices):
+    """Make the given atoms, and the aromatic bonds that touch them, non-aromatic."""
+    indices = set(indices)
+    for i in indices:
+        mol.GetAtomWithIdx(i).SetIsAromatic(False)
+    for b in mol.GetBonds():
+        if b.GetBeginAtomIdx() in indices or b.GetEndAtomIdx() in indices:
+            if b.GetIsAromatic() or b.GetBondType() == Chem.BondType.AROMATIC:
+                b.SetIsAromatic(False)
+                b.SetBondType(Chem.BondType.SINGLE)
+
+
+def _has_ring_info(mol):
+    """False when partial sanitization left the ring perception undone."""
+    try:
+        mol.GetRingInfo().NumRings()
+    except RuntimeError:
+        return False
+    return True
+
+
+def _sanitize(mol):
+    """Sanitize mol in place; repair what RDKit rejects instead of raising.
+
+    Aromatic atoms that cannot be Kekulized lose their aromaticity.  A ring
+    system too large for RDKit's ring search (BFS limit) is only partially
+    sanitized.  A molecule that sanitizes without help is left untouched.
+    """
+    for _ in range(mol.GetNumAtoms()):
+        try:
+            Chem.SanitizeMol(mol, _SANITIZE)
+            return
+        except Chem.KekulizeException as e:
+            cause = getattr(e, "cause", None)
+            if hasattr(cause, "GetAtomIndices"):
+                indices = cause.GetAtomIndices()
+            else:
+                indices = [a.GetIdx() for a in mol.GetAtoms() if a.GetIsAromatic()]
+            _demote_aromatic(mol, indices)
+        except ValueError as e:
+            if "BFS" not in str(e):
+                raise
+            Chem.SanitizeMol(mol, Chem.SanitizeFlags.SANITIZE_PROPERTIES)
+            return
+    Chem.SanitizeMol(mol, _SANITIZE)
+
+
 def _ring(mol, atom, ringStr, bond, stringent, dihedral_for_bond):
     m = match(f"{escape(L_BRACKET)}?([0-9]+){escape(R_BRACKET)}?({escape(SKIP)}*)", ringStr)
     n = int(m.group(1))
@@ -241,13 +291,9 @@ def ToMol(
         if a.bangs > 0 and a.canBond():
             mol.GetAtomWithIdx(i).SetNumExplicitHs(a.maxNeighbors - a.nNeighbors)
     mol = mol.GetMol()
-    Chem.SanitizeMol(
-        mol, Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_CLEANUPCHIRALITY
-    )
-    if stringent and _repair_123_triazines(mol):
-        Chem.SanitizeMol(
-            mol, Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_CLEANUPCHIRALITY
-        )
+    _sanitize(mol)
+    if stringent and _has_ring_info(mol) and _repair_123_triazines(mol):
+        _sanitize(mol)
     Chem.AssignStereochemistry(mol)
     for a in reversed(mol.GetAtoms()):
         if atom[a.GetIdx()].canBond():
