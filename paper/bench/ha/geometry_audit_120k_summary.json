@@ -1,0 +1,112 @@
+{
+  "amsr_commit": "d77d805ef4995689d80581288a49937fbe5f6307",
+  "audited_union_by_source": {
+    "chembl3d": 30000,
+    "cod": 30000,
+    "geom_drugs": 30000,
+    "qmugs": 30000
+  },
+  "audited_union_rows": 120000,
+  "corpus_metadata_alignment_verified": true,
+  "decoder_max_confs": 500,
+  "error_messages": {
+    "ValueError: failed to generate a conformer without a sub-1 A nonbonded contact in 500 attempts": 3
+  },
+  "errors": 3,
+  "errors_by_source": {
+    "cod": 3
+  },
+  "fixedh_inchi_mismatches": 31,
+  "graph_mismatches": 1,
+  "identity_failures": 83,
+  "identity_failures_by_source": {
+    "chembl3d": 16,
+    "cod": 47,
+    "geom_drugs": 10,
+    "qmugs": 10
+  },
+  "primary_uniform_histogram": {
+    "above_1_2_angstrom": 811,
+    "at_or_below_1_2_angstrom": 119185,
+    "count": 119996,
+    "max_angstrom": 2.479150477344482,
+    "median_angstrom": 0.34878924298102537,
+    "p95_angstrom": 0.8067322397988959
+  },
+  "rmsd_threshold_angstrom": 1.2,
+  "sample_seed": 20260820,
+  "source_geometry_to_encoded_dihedrals": {
+    "max_mae_degrees": 127.00481583897148,
+    "median_mae_degrees": 6.300942107235443,
+    "p95_mae_degrees": 9.629697809072157,
+    "rows_with_encoded_dihedrals": 118671
+  },
+  "source_panel_decode_failures": {
+    "cod": 3
+  },
+  "source_panel_geometry_unavailable": {
+    "cod": 1
+  },
+  "source_panel_method": "same_rows_as_balanced_audit_sample",
+  "source_panel_sample_by_source": {
+    "chembl3d": 30000,
+    "cod": 30000,
+    "geom_drugs": 30000,
+    "qmugs": 30000
+  },
+  "source_panel_sample_per_source": 30000,
+  "source_panels": {
+    "chembl3d": {
+      "above_1_2_angstrom": 100,
+      "at_or_below_1_2_angstrom": 29900,
+      "count": 30000,
+      "max_angstrom": 1.7833037963722274,
+      "median_angstrom": 0.3772741200220452,
+      "p95_angstrom": 0.791596219964919
+    },
+    "cod": {
+      "above_1_2_angstrom": 59,
+      "at_or_below_1_2_angstrom": 29937,
+      "count": 29996,
+      "max_angstrom": 2.2502447733878705,
+      "median_angstrom": 0.22737013730032307,
+      "p95_angstrom": 0.5816010277736765
+    },
+    "geom_drugs": {
+      "above_1_2_angstrom": 457,
+      "at_or_below_1_2_angstrom": 29543,
+      "count": 30000,
+      "max_angstrom": 2.479150477344482,
+      "median_angstrom": 0.4447131017097811,
+      "p95_angstrom": 0.9430352437043543
+    },
+    "qmugs": {
+      "above_1_2_angstrom": 195,
+      "at_or_below_1_2_angstrom": 29805,
+      "count": 30000,
+      "max_angstrom": 2.298870586614113,
+      "median_angstrom": 0.3454855281255791,
+      "p95_angstrom": 0.7851232768505326
+    }
+  },
+  "stereo_smiles_mismatches": 56,
+  "training_rows": 127529489,
+  "training_rows_by_source": {
+    "chembl3d": 110871341,
+    "cod": 54021,
+    "geom_drugs": 15819951,
+    "qmugs": 784176
+  },
+  "uniform_decode_failures": 3,
+  "uniform_geometry_unavailable": 1,
+  "uniform_identity_failures": 83,
+  "uniform_sample_by_source": {
+    "chembl3d": 30000,
+    "cod": 30000,
+    "geom_drugs": 30000,
+    "qmugs": 30000
+  },
+  "uniform_sample_method": "balanced_without_replacement_within_each_frozen_training_source",
+  "uniform_sample_size": 120000,
+  "worst_failures_saved_per_source": 25
+}

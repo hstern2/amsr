@@ -1,0 +1,58 @@
+{
+ "vocab": {
+  "amsr": 228,
+  "smiles": 90
+ },
+ "strings_per_cell": 5000,
+ "10": {
+  "amsr-stringent": {
+   "writable": 1.0,
+   "decoded": 0.0,
+   "failed": 0.0
+  },
+  "amsr": {
+   "writable": 1.0,
+   "decoded": 0.0,
+   "failed": 0.0
+  },
+  "smiles": {
+   "writable": 0.004,
+   "decoded": 0.0,
+   "failed": 0.996
+  }
+ },
+ "30": {
+  "amsr-stringent": {
+   "writable": 1.0,
+   "decoded": 0.0,
+   "failed": 0.0
+  },
+  "amsr": {
+   "writable": 1.0,
+   "decoded": 0.0,
+   "failed": 0.0
+  },
+  "smiles": {
+   "writable": 0.0,
+   "decoded": 0.0,
+   "failed": 1.0
+  }
+ },
+ "100": {
+  "amsr-stringent": {
+   "writable": 0.9948,
+   "decoded": 0.0052,
+   "failed": 0.0
+  },
+  "amsr": {
+   "writable": 0.995,
+   "decoded": 0.005,
+   "failed": 0.0
+  },
+  "smiles": {
+   "writable": 0.0,
+   "decoded": 0.0,
+   "failed": 1.0
+  }
+ }
+}

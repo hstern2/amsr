@@ -149,3 +149,32 @@ tests/out/
 
 # uv
 uv.lock
+
+# LaTeX working files for the manuscript
+/paper/*.aux
+/paper/*.bbl
+/paper/*.bcf
+/paper/*.blg
+/paper/*.dvi
+/paper/*.fdb_latexmk
+/paper/*.fls
+/paper/*.idx
+/paper/*.ilg
+/paper/*.ind
+/paper/*.lof
+/paper/*.loh
+/paper/*.loc
+/paper/*.los
+/paper/*.lot
+/paper/*.nav
+/paper/*.out
+/paper/*.ps
+/paper/*.run.xml
+/paper/*.snm
+/paper/*.synctex.gz
+/paper/*.toc
+/paper/*.vrb
+/paper/*.xdv
+/paper/*-blx.bib
+/paper/acs-main.bib
+/paper/main.pdf

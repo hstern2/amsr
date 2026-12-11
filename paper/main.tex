@@ -1,0 +1,631 @@
+\documentclass[journal=jcisd8,manuscript=article]{achemso}
+
+\usepackage{graphicx}
+
+\newcommand{\caretchar}{\textasciicircum}
+\newcommand{\backslashchar}{\char92}
+\newcommand{\backtickchar}{\textasciigrave}
+
+\author{Harry A. Stern}
+\affiliation{Orogen Therapeutics, Inc., 12 Gill Street, Suite 4200, Woburn, Massachusetts 01801, United States}
+\email{harrys@orogentx.com}
+
+\title{AMSR: A Molecular String Representation for Chemical Structure and Conformation}
+
+\keywords{molecular representation, line notation, conformers, dihedral angles,
+cheminformatics, molecular modeling, chemical language, open-source software}
+
+\begin{document}
+
+\begin{abstract}
+Another Molecular String Representation (AMSR) is a tokenized chemical language
+that writes a molecule's graph, stereochemistry, and, optionally, one
+conformation as a single string. Atoms attach according to their available
+valence, so branches and ring closures need no paired labels, and random token
+strings decode to molecules: none of 5,000 random strings failed to decode at
+10, 30, or 100 tokens, whereas 0.4\% of random 10-token strings parse as SMILES
+and none of the longer ones do. Twelve two-character bond tokens record
+rotatable-bond torsions in 30$^\circ$ steps, and group tokens abbreviate common
+functional groups and rings. A stringent mode, tailored to drug discovery,
+excludes implausible connections; a non-stringent mode accommodates ChEMBL.
+Across 8,807 molecules and 52,842 encodings, every non-stringent round trip
+recovered the original structure. Conformers rebuilt from the string alone for
+20,000 ChEMBL3D molecules have a median heavy-atom RMSD of 0.38~\AA{} from the
+source, and 0.34\% exceed 1.2~\AA. AMSR is open source under the MIT license.
+\end{abstract}
+
+\section{Introduction}
+
+Linear molecular notations make chemical structures accessible to databases,
+search algorithms, language models, and other methods that operate naturally
+on strings. Early work on the linearization of chemical graphs established
+many of the underlying ideas,\cite{Hiz1964} while SMILES provided a practical,
+human-readable language for molecular connection tables and
+stereochemistry.\cite{Weininger1988} Subsequent representations have addressed
+specialized needs, including programmable atom typing in
+PATTY,\cite{BushSheridan1993} syntax adapted for machine learning in
+DeepSMILES,\cite{OBoyleDalke2018} and robust molecular generation in
+SELFIES.\cite{Krenn2020}
+
+AMSR (Another Molecular String Representation) explores a complementary set
+of design choices. First, molecular graphs are assembled according to the
+available valence of atoms already encountered, so explicit branch delimiters
+are usually unnecessary and every sequence of recognized tokens has a defined
+decoding. Second, commonly encountered functional groups and aromatic rings
+can be represented by single, extensible tokens. Third, an AMSR string can
+include a coarse-grained description of a three-dimensional conformer by
+assigning a discrete dihedral angle to each eligible rotatable bond. Topology,
+tetrahedral and double-bond stereochemistry, and conformation therefore
+coexist in one textual representation.
+
+The AMSR repository dates from January 2022. Torsion tokens entered it in May
+2023 and conformer encoding in June 2023.
+
+Others have proposed putting geometry into a string. The SELFIES authors
+suggested adding bond and dihedral angles so that one string could specify a
+conformer,\cite{Krenn2022} but we know of no published implementation.
+ConfSeq lists conformer tokens in the atom and bond order of a SMILES
+string,\cite{ConfSeq2025} and MoTIF-X appends binned dihedral angles of
+rotatable bonds to a SMILES-based token stream.\cite{MotifX2026} In AMSR the
+torsion is a bond token in the grammar itself, drawn from an alphabet of twelve
+symbols.
+% TODO(author): verify the ConfSeq and MoTIF-X descriptions against the full
+% texts (only abstracts and search excerpts were read) and fill in their
+% author lists in references.bib. Add torsional diffusion, Tora3D, and LaMGen
+% if you want them; they were named in the earlier draft but not read.
+
+This paper specifies the language, tests the round trip on 8,807 molecules in
+both modes, and measures how closely rebuilt conformers match their sources.
+
+\section{Representation and Implementation}
+
+\subsection{Design and software architecture}
+
+AMSR is implemented as an open-source Python package that interoperates with
+RDKit molecular objects.\cite{RDKit2026} The decoder reads recognized atom,
+bond, ring, saturation, group, and molecule-separator tokens from left to
+right. It constructs an RDKit graph, assigns multiple bonds and
+stereochemistry, and sanitizes the result. The encoder performs the reverse
+operation by traversing an RDKit graph and emitting AMSR tokens. The default
+traversal follows atom order; optional canonical and randomized traversals are
+also available.
+
+The term \emph{fault-tolerant} has a specific meaning here: every sequence of
+recognized tokens decodes to a molecule. It does not mean that the molecule is
+stable, isolable, or chemically useful.
+
+AMSR has two modes. The stringent mode, the default, is tailored to drug
+discovery. It excludes selected implausible connections, including
+oxygen--oxygen and halogen--heteroatom bonds, thiocarbonyls, and
+isothiocyanates, and it constrains some multiple-bond assignments. The
+non-stringent mode lifts these restrictions and aims to represent everything in
+ChEMBL.
+
+Two rules repair what RDKit would otherwise reject. Aromatic atoms that cannot
+be kekulized lose their aromaticity, and a fused ring system too large for
+RDKit's ring search is only partially sanitized. In stringent mode, the central
+nitrogen of an aromatic 1,2,3-triazine becomes carbon. The rules act only when
+sanitization would fail, so they change no string that decoded before.
+
+\subsection{Atoms, chains, branches, and rings}
+
+An element symbol enclosed in square brackets denotes an atom, as in SMILES;
+brackets may be omitted for one-letter symbols. Each atom has a specified
+valence. Missing valences are filled by implicit hydrogens. A new atom is
+bonded to the most recently added atom that can accept another bond. When that
+atom is saturated, the decoder searches backward for the next available atom.
+This rule produces branches without parentheses. A period explicitly caps the
+most recent unsaturated atom with hydrogens and forces subsequent atoms to
+attach earlier in the traversal.
+
+Ring tokens give the desired ring size rather than a paired ring-closure
+index. Sizes three through nine are single digits; larger sizes are enclosed
+in brackets. The decoder connects the two most recently encountered eligible
+atoms that produce a ring of the requested size. One or more \texttt{@}
+characters select progressively earlier eligible closures when more than one
+ring of the same size can be formed. Representative examples are collected
+in Table~\ref{tab:topology}.
+
+\begin{table}[htbp]
+\caption{Basic AMSR graph-construction examples.}
+\label{tab:topology}
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.60\linewidth}@{}}
+\hline
+AMSR & Interpretation \\
+\hline
+\texttt{C} & methane \\
+\texttt{O} & water \\
+\texttt{[Cl]} & hydrochloric acid \\
+\texttt{CCFFF[Cl]} & 2-chloro-1,1,1-trifluoroethane; the halogens demonstrate backward valence-directed attachment \\
+\texttt{CCC.C} & isobutane \\
+\texttt{CC.CC.C.C} & 2,2-dimethylbutane \\
+\texttt{CCO3} & oxirane \\
+\texttt{CCCCCC6} & cyclohexane \\
+\texttt{CCCCCCCCCCCC[12]} & cyclododecane \\
+\texttt{ccOcc5cccc6} & benzofuran \\
+\texttt{ccOcc5cccc6@} & isobenzofuran; \texttt{@} selects an earlier ring closure \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Bond order and atomic state}
+
+Lowercase element symbols indicate an atom with one fewer neighbor than its
+usual valence; lowercase therefore describes a coordination deficit, not
+aromaticity. After the sigma-bond graph is assembled, AMSR assigns double
+bonds by graph matching. If a perfect matching is unavailable, as for an odd
+number of contiguous lowercase atoms, a maximal matching is used and unmatched
+valences receive hydrogen. Thus \texttt{co}, \texttt{cccccc6}, and
+\texttt{cco} decode as formaldehyde, benzene, and acetaldehyde, respectively.
+An oxygen with two neighbors or a nitrogen with three neighbors in an aromatic
+ring remains uppercase because its coordination number equals its normal
+valence; examples are \texttt{ccccO5} for furan and \texttt{ccccN5} for
+pyrrole.
+
+A colon following an atom denotes two fewer neighbors than its valence and
+therefore permits a triple bond or two double bonds. Examples are
+\texttt{C:N:} for hydrogen cyanide and \texttt{oC:o} for carbon dioxide.
+Atoms without modifiers take their lowest supported valence. One or more
+exclamation points select successively higher valences, as in \texttt{CSC}
+for dimethyl sulfide, \texttt{Cs!oC} for dimethyl sulfoxide, and
+\texttt{S!!FFFFFF} for sulfur hexafluoride.
+
+Formal charge is written with \texttt{+} or \texttt{-}, radical electrons
+with \texttt{*}, and isotopic mass as a numeric prefix within brackets. For
+example, \texttt{[Mg++];S!!:ooO-O-} represents magnesium sulfate,
+\texttt{CC.C.CCCCC.C.N6O*} represents TEMPO, and \texttt{[2H]O[2H]}
+represents heavy water. A semicolon separates disconnected molecules; for
+example, \texttt{ocC.O(6)[COOH];CcoN(6)..O} contains aspirin and
+acetaminophen.
+
+\subsection{Stereochemistry}
+
+A single quote following an atom denotes clockwise tetrahedral configuration,
+and a backtick denotes counterclockwise configuration. The first three
+neighbors in string traversal order define the viewing convention, with the
+last neighbor or implicit hydrogen directed away. Consequently,
+\texttt{C\backtickchar{}C.FO} and \texttt{C'C.FO} encode the two enantiomers
+of 1-fluoroethanol.
+
+Double-bond stereochemistry uses two members of the conformational bond
+alphabet described below. The token \texttt{\_\_} denotes trans or $E$, and
+\texttt{\caretchar\caretchar} denotes cis or $Z$; reference substituents are
+the earliest neighboring atoms in the traversal. For example,
+\texttt{c[Br][Cl]\_\_c[Cl]} and
+\texttt{c[Br][Cl]\caretchar\caretchar{}c[Cl]} encode the $E$ and $Z$ forms of
+1-bromo-1,2-dichloroethene. Whether these tokens specify double-bond
+stereochemistry or a single-bond torsion is determined from the assigned bond
+order.
+
+\subsection{Functional-group and aromatic-ring tokens}
+
+Groups are token-level abbreviations, not a second molecular grammar. Before
+graph construction, the decoder expands every group into ordinary AMSR atom
+and bond tokens. The encoder performs the reverse replacement. Group use is
+enabled by default and may be disabled to return a fully expanded string.
+The group dictionary maps each token to one or more equivalent expansions.
+The first expansion is used for decoding, while all listed expansions are
+recognized during encoding.
+
+Bracketed abbreviations cover common aryl, alkyl, carbonyl, heteroatom, and
+protecting groups (Table~\ref{tab:groups}). Figure~\ref{fig:groups} shows
+three representative molecules and their compact strings:
+\texttt{N+C'[Bn][COO-]} for L-phenylalanine,
+\texttt{cccccc6[iBu]..CC.[COOH]} for ibuprofen, and
+\texttt{C[Ph][Et]coNcoNco6} for phenobarbital.
+
+\begin{table}[htbp]
+\caption{Conventional group-token families included with AMSR.}
+\label{tab:groups}
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+Family & Tokens \\
+\hline
+Aryl and cyclic & \texttt{[Ph]}, \texttt{[Tol]}, \texttt{[Bn]}, \texttt{[Bz]}, \texttt{[Cy]} \\
+Alkyl & \texttt{[Et]}, \texttt{[nPr]}, \texttt{[iPr]}, \texttt{[nBu]}, \texttt{[sBu]}, \texttt{[iBu]}, \texttt{[tBu]}, and \texttt{[nPent]}--\texttt{[nDec]} \\
+Oxygen and carbonyl & \texttt{[OMe]}, \texttt{[OEt]}, \texttt{[OiBu]}, \texttt{[Ac]}, \texttt{[OAc]}, \texttt{[CHO]}, \texttt{[COOH]}, \texttt{[COO-]}, \texttt{[COOMe]}, \texttt{[COOEt]}, \texttt{[Piv]} \\
+Nitrogen and sulfur & \texttt{[NHMe]}, \texttt{[NMe2]}, \texttt{[NHAc]}, \texttt{[SMe]}, \texttt{[Ms]}, \texttt{[Ts]}, \texttt{[Tf]}, \texttt{[SO3]} \\
+Protecting and other & \texttt{[Boc]}, \texttt{[Cbz]}, \texttt{[CN]}, \texttt{[NC]}, \texttt{[NO2]}, \texttt{[CF3]}, \texttt{[CCl3]}, \texttt{[PO3]} \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/group-examples.png}
+\caption{Examples of conventional AMSR group abbreviations: L-phenylalanine,
+ibuprofen, and phenobarbital.}
+\label{fig:groups}
+\end{figure}
+
+Parenthesized tokens encode an entire monocyclic aromatic ring. The number
+gives ring size, letters \texttt{a} through \texttt{f} give positions in AMSR
+traversal order, and an element following a position replaces the carbon at
+that position. For six-membered rings, \texttt{N} indicates one or more
+pyridine-like nitrogens. Examples include \texttt{(6)} for benzene,
+\texttt{(6aN)} for pyridine, \texttt{(6acN)} for pyrimidine,
+\texttt{(5aO)} for furan, and \texttt{(5aNbN)} for pyrazole. Unlike the capped
+phenyl substituent \texttt{[Ph]}, \texttt{(6)} leaves unused ring valences
+available as traversal continues. Supported five- and six-membered patterns
+are generated programmatically and exposed through \texttt{amsr.Groups()}.
+
+Users may extend the live dictionary and rebuild the encoder and decoder
+lookup structures. For example:
+
+\begin{verbatim}
+groups = amsr.Groups()
+groups["[PEG2]"] = ["OCCOCC...."]
+amsr.InitializeGroups()
+amsr.FromSmiles("COCCOCC")  # "C[PEG2]"
+\end{verbatim}
+
+\section{Conformational Representation}
+
+\subsection{A discrete dihedral alphabet}
+
+When \texttt{FromMol} receives an RDKit molecule containing a three-dimensional
+conformer, AMSR identifies eligible rotatable bonds and records their torsions.
+The four reference atoms comprise the bonded pair and the earliest eligible
+neighbor on either side in string traversal order. Each measured torsion is
+rounded to the nearest 30$^\circ$ and written as a two-character bond token.
+Figure~\ref{fig:newman} illustrates the conversion from a molecular drawing to
+the corresponding Newman projection, and Figure~\ref{fig:alphabet} shows all
+twelve tokens arranged around the dihedral circle.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/newman-projection.png}
+\caption{A molecular drawing viewed along the central carbon--carbon bond and
+converted to a Newman projection. The traversal-defined neighboring atoms
+provide the four references used to calculate the encoded torsion.}
+\label{fig:newman}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/dihedral-tokens.png}
+\caption{The twelve AMSR dihedral tokens at 30$^\circ$ increments. The
+alphabet is cyclic and assigns a compact two-character token to each angular
+bin.}
+\label{fig:alphabet}
+\end{figure}
+
+\begin{table}[htbp]
+\caption{AMSR dihedral-angle encoding.}
+\label{tab:dihedrals}
+\small
+\begin{tabular}{@{}rllrl@{}}
+\hline
+Angle & Token && Angle & Token \\
+\hline
+$0^\circ$ & \texttt{\caretchar\caretchar} && $180^\circ$ & \texttt{\_\_} \\
+$30^\circ$ & \texttt{\caretchar\backslashchar} && $-150^\circ$ & \texttt{\backslashchar\_} \\
+$60^\circ$ & \texttt{<\backslashchar} && $-120^\circ$ & \texttt{\backslashchar>} \\
+$90^\circ$ & \texttt{>>} && $-90^\circ$ & \texttt{<<} \\
+$120^\circ$ & \texttt{</} && $-60^\circ$ & \texttt{/>} \\
+$150^\circ$ & \texttt{\_/} && $-30^\circ$ & \texttt{/\caretchar} \\
+\hline
+\end{tabular}
+\end{table}
+
+For example, \texttt{[Cl]C/>C[Br]} specifies a $-60^\circ$
+Cl--C--C--Br torsion. Decoding can return the torsional restraints separately
+from the molecular graph:
+
+\begin{verbatim}
+dihedral = {}
+mol = amsr.ToMol("[Cl]C/>C[Br]", dihedral=dihedral)
+# dihedral == {(0, 1, 2, 3): -60}
+mol_3d = amsr.GetConformer(mol, dihedral=dihedral)
+\end{verbatim}
+
+Consecutive dihedral tokens imply a carbon atom between them, which reduces
+the length of conformational ring strings. A cyclohexane chair, for example,
+can be written as follows:
+
+\begin{verbatim}
+C/><\/><\/><\6
+\end{verbatim}
+
+The 30$^\circ$ discretization is intentionally coarse. It keeps the
+conformational alphabet small and invariant to modest coordinate noise while
+retaining the principal torsional arrangement. AMSR is therefore a compact
+conformational descriptor rather than a lossless serialization of Cartesian
+coordinates.
+
+\subsection{Conformer reconstruction}
+
+The reconstruction workflow first decodes the molecular graph and extracts a
+dictionary whose keys are four atom indices and whose values are target angles.
+\texttt{GetConformer} then generates trial coordinates by distance geometry,
+corrects tetrahedral chirality, $E/Z$ geometry, ring puckers, and acyclic
+dihedrals, and optimizes atom positions subject to ideal bond lengths and
+angles, planarity, stereochemistry, and the encoded torsional restraints.
+Candidates with serious nonbonded clashes are rejected. The convenience
+function \texttt{Roundtrip} performs encoding, decoding, and reconstruction
+and reports a symmetry-aware heavy-atom root-mean-square deviation to the input
+conformer.
+
+A complete conformer round trip requires only a few calls:
+
+\begin{verbatim}
+from rdkit import Chem
+import amsr
+
+source = Chem.MolFromMolFile("molecule.sdf", removeHs=True)
+encoded = amsr.FromMol(source)
+dihedral = {}
+decoded = amsr.ToMol(encoded, dihedral=dihedral)
+reconstructed = amsr.GetConformer(decoded, dihedral=dihedral)
+\end{verbatim}
+
+\subsection{Rocaglamide conformers}
+
+Rocaglamide illustrates how identical topology and absolute stereochemistry
+can be combined with different torsional descriptions. Both strings below
+decode to rocaglamide; their bond tokens retain the distinct arrangements in
+Figure~\ref{fig:rocaglamide}.
+
+{\scriptsize
+\begin{verbatim}
+Conformer A
+CNC.__co\>C`__C`^\C'^^C'/^C`_/5O..__(6)O\>5@.__[OMe].__[OMe]O.>>(6)..__[OMe]..\_[Ph]
+
+Conformer B
+CNC.__co<<C`\_C`^^C'^\C'/^C`_/5O.._/(6)O\_5@.^^[OMe].__[OMe]O./>(6)..^^[OMe]..<\[Ph]
+\end{verbatim}
+}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/rocaglamide-conformers.png}
+\caption{Two rocaglamide conformers encoded by AMSR. Molecular topology and
+absolute stereochemistry are unchanged; the discrete rotatable-bond tokens
+distinguish the conformations.}
+\label{fig:rocaglamide}
+\end{figure}
+
+\section{Validation}
+
+\subsection{Graph round trip}
+
+We encoded 8,807 molecules to AMSR, decoded them, and compared the InChI
+(fixed-H) before and after. The molecules are a random sample of 5,000 from
+ChEMBL 35,\cite{ChEMBL2024} 1,815 structures from an FDA-approved set, and
+1,992 natural-product substructures.\cite{Ertl2022} Each was encoded six
+times: once in atom order and five times with randomized traversals.
+Table~\ref{tab:roundtrip} gives the results.
+
+\begin{table}[htbp]
+\caption{Molecules whose six encodings all decode to the original structure.}
+\label{tab:roundtrip}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+Set & Molecules & Non-stringent & Stringent \\
+\hline
+ChEMBL 35 sample & 5,000 & 5,000 & 4,887 \\
+FDA-approved & 1,815 & 1,815 & 1,813 \\
+Natural-product substructures & 1,992 & 1,992 & 1,992 \\
+\hline
+Total & 8,807 & 8,807 & 8,692 \\
+\hline
+\end{tabular}
+\end{table}
+
+In non-stringent mode all 52,842 encodings round-trip. In stringent mode 115
+molecules (1.3\%) do not, and each fails in all six encodings, so the molecule
+is the cause and the traversal is not. Of the 113 ChEMBL failures, 85 contain a
+thiocarbonyl (three of them an isothiocyanate), 13 a peroxide, and 15 neither;
+all 113 round-trip in non-stringent mode. These are rejections by the
+stringent rules, not decoding errors. We have not examined the 15 others.
+
+% TODO(author): A December 2025 run (~/amsr-data/test_chembl_35.log) found 17
+% failures in 2,474,590 ChEMBL 35 structures with stringent=False, using
+% amsr.check.CheckSmiles on earlier code. Re-run on the current commit before
+% citing it; if confirmed, add one sentence here.
+
+\subsection{Random token strings}
+
+A fault-tolerant language should decode strings it was never shown. We drew
+5,000 strings of 10, 30, and 100 tokens, uniformly, from the vocabulary of each
+notation (228 AMSR tokens and 90 SMILES tokens, taken from the benchmark
+molecules) and counted those that decode to a molecule
+(Table~\ref{tab:random}).
+
+\begin{table}[htbp]
+\caption{Random token strings that decode to a molecule (\%), of 5,000 per
+cell.}
+\label{tab:random}
+\small
+\begin{tabular}{@{}rrrr@{}}
+\hline
+Tokens & AMSR, stringent & AMSR, non-stringent & SMILES \\
+\hline
+10 & 100 & 100 & 0.4 \\
+30 & 100 & 100 & 0 \\
+100 & 100 & 100 & 0 \\
+\hline
+\end{tabular}
+\end{table}
+
+Every AMSR string decoded. At 100 tokens, 0.5\% of the decoded molecules are
+fused ring systems so large that RDKit cannot write them as SMILES. Before we
+added the repair rules, 1.1\% of 100-token strings raised an exception. Random
+strings give molecules no chemist would draw; the point is that a generative
+model's mistakes remain molecules.
+
+\subsection{String length and speed}
+
+Table~\ref{tab:length} gives median lengths over the 8,807 benchmark molecules.
+A group token counts as one AMSR token. Encoding takes a median of 0.46~ms and
+decoding 0.72~ms per molecule on one core, without conformer reconstruction.
+
+\begin{table}[htbp]
+\caption{Median string length over 8,807 molecules.}
+\label{tab:length}
+\small
+\begin{tabular}{@{}lrr@{}}
+\hline
+Notation & Tokens & Characters \\
+\hline
+AMSR & 20 & 29 \\
+AMSR, no group tokens & 32 & 34 \\
+SMILES (RDKit canonical) & 39 & 41 \\
+DeepSMILES & --- & 43 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Conformer round trip}
+
+To test the torsion alphabet, we encoded a three-dimensional conformer, decoded
+the string, rebuilt coordinates from it alone, and measured the
+symmetry-aware heavy-atom RMSD to the source conformer. The source conformers
+come from ChEMBL3D, which provides conformers generated with OpenEye Omega and
+optimized with AIMNet2.\cite{ChEMBL3D} We sampled 20,000 at random and
+rebuilt each with 15$^\circ$, 30$^\circ$, and 60$^\circ$ torsion alphabets,
+using the same traversal for all three (Table~\ref{tab:rmsd}).
+
+\begin{table}[htbp]
+\caption{Heavy-atom RMSD of rebuilt conformers to their sources, 20,000
+ChEMBL3D conformers.}
+\label{tab:rmsd}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\hline
+Torsion step & Symbols & Median (\AA) & 95th pct. (\AA) & $>1.2$~\AA{} \\
+\hline
+15$^\circ$ & 24 & 0.319 & 0.705 & 32 (0.16\%) \\
+30$^\circ$ & 12 & 0.377 & 0.792 & 67 (0.34\%) \\
+60$^\circ$ & 6 & 0.537 & 1.053 & 487 (2.4\%) \\
+\hline
+\end{tabular}
+\end{table}
+
+Halving the step to 15$^\circ$ lowers the median RMSD by 0.06~\AA; doubling it
+to 60$^\circ$ raises it by 0.16~\AA{} and multiplies the number of large errors
+by seven. We chose 30$^\circ$ as the coarsest alphabet that keeps large errors
+rare. Every string decoded to the correct graph.
+
+A second audit sampled 30,000 strings from each of four sources: ChEMBL3D,
+GEOM-Drugs,\cite{GEOM2022} QMugs,\cite{QMugs2022} and crystal structures from
+the Crystallography Open Database.\cite{COD2012} Of these 120,000, the median
+RMSD is 0.349~\AA, the 95th percentile 0.807~\AA, and 811 (0.68\%) exceed
+1.2~\AA. Eighty-three (0.07\%) fail an identity check, 47 of them from the
+crystal structures, and three crystal structures could not be rebuilt.
+% TODO(author): confirm what "identity failure" means in the audit code
+% (graph, fixed-H InChI, or stereo mismatch) before publication; see
+% bench/ha/geometry_audit_120k_summary.json.
+
+The large errors are mostly failures of search, not of the alphabet. On 400
+representative molecules the decoder missed seven times, but when the best of
+100 starting geometries was chosen with knowledge of the source, none did.
+Rebuilding takes about one core-second per conformer.
+% Source: bench/ha/geometry_investigation_README.md (experimental decoder, not
+% merged). The 1 core-second figure is 2,032 s x 30 workers / 60,000 rebuilds.
+
+\section{Software Interface and Examples}
+
+AMSR strings decode directly to RDKit molecules. The caffeine example in
+Figure~\ref{fig:caffeine} is generated by:
+
+\begin{verbatim}
+import amsr
+caffeine = amsr.ToMol("CNcncc5cNcN6C.oC.o")
+\end{verbatim}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.42\linewidth]{figures/caffeine.png}
+\caption{Two-dimensional depiction of caffeine decoded from the AMSR string
+\texttt{CNcncc5cNcN6C.oC.o}.}
+\label{fig:caffeine}
+\end{figure}
+
+Encoding operates on either an RDKit molecule or a SMILES string. The effect
+of group abbreviations is visible for paclitaxel (Taxol):
+
+{\scriptsize
+\begin{verbatim}
+amsr.FromSmiles(taxol_smi)
+CccCC`C`C`C'C`OC4.CC'C'6coC`8[OAc].C.O....[OAc].O[Bz].CC`6OcoC`O.C'N[Bz].[Ph]....O.C.C
+
+expanded = amsr.FromSmiles(taxol_smi, useGroups=False)
+expanded == (
+    "CccCC`C`C`C'C`OC4.CC'C'6coC`8OcoC..C.O....OcoC.."
+    "Ococccccc6......CC`6OcoC`O.C'Ncocccccc6......"
+    "cccccc6.........O.C.C"
+)
+\end{verbatim}
+}
+
+The public API also exposes tokenization, molecular validity and round-trip
+checks, conformer generation, group inspection, Markov and LSTM sequence
+models, and molecular modification and morphing utilities. Installation and
+development instructions, API documentation, and an interactive browser
+demonstration are linked from the repository.
+
+\section{Discussion}
+
+% DRAFT: edit freely. Written for the author to revise in his own voice.
+
+AMSR puts three things in one string: a valence-directed graph, optional group
+abbreviations, and a discrete conformational alphabet. The graph layer needs
+fewer delimiters than SMILES and decodes any token sequence. The group layer
+shortens strings by 29\% in characters. The torsion layer keeps
+conformers of one molecule distinct without Cartesian coordinates.
+
+The limits are measurable. A molecule has more than one AMSR string, because
+the string depends on traversal order. Group dictionaries change the surface
+form and must be shared. The 30$^\circ$ grid discards fine geometry, and
+rebuilding coordinates is an optimization, not an exact inverse; 0.34\% of
+ChEMBL3D conformers come back more than 1.2~\AA{} from their source, and crystal
+structures are the weakest source. The stringent mode rejected 1.3\% of the
+benchmark molecules, and 0.5\% of random 100-token strings decode to molecules
+RDKit cannot write. Decoding says nothing about stability, synthesizability, or
+biological relevance.
+
+The two modes serve different readers. A chemist generating candidates wants
+the stringent mode, which keeps out groups unwelcome in a drug. A chemist
+cataloguing ChEMBL wants the non-stringent mode, which represents all of it.
+
+We built a training corpus to test AMSR as the language of a generative model.
+It holds 537.6 million strings, each encoding a conformer of one of 1.5 million
+distinct molecules, drawn from ChEMBL3D, GEOM-Drugs, QMugs, and the Crystallography
+Open Database, and a language model trained on it reaches a held-out loss of
+0.99. In a fixed-seed check of 256 sampled strings, all 256 decoded, 220 passed
+medicinal-chemistry filters, and 14 passed every downstream filter. That check
+is small and shows no more than that the pipeline works.
+% TODO(author): decide whether to keep this paragraph, and whether your
+% employer must approve it before publication. Source: the training-corpus
+% README on the GPU host. It reports no comparison with SMILES or SELFIES
+% models.
+
+\section{Conclusions}
+
+AMSR decodes every token sequence it is given, in a stringent mode for drug
+discovery and a non-stringent mode for ChEMBL at large. Twelve two-character
+tokens record torsions at 30$^\circ$, and conformers rebuilt from strings alone
+have a median RMSD of 0.38~\AA{} from their sources. The language, its software,
+and its audits are open source.
+
+\section{Data and Software Availability}
+
+\begin{sloppypar}
+AMSR version 0.1.6 is released under the MIT License. Source code, tests,
+example structures, and installation instructions are available at
+\url{https://github.com/hstern2/amsr}. Documentation is available at
+\url{https://hstern2.github.io/amsr/}, and an interactive demonstration is
+available at \url{https://amsr.harrystern.org}. The Python package requires
+Python 3.10 or later and uses RDKit 2026.03.3 or later. Benchmark scripts and result tables are in
+the \texttt{paper/bench} directory of the repository. The conformer audits
+used AMSR commit \texttt{d77d805}; the later changes to the library code are the
+1,2,3-triazine repair and the sanitization repair rules, both in the decoder.
+\end{sloppypar}
+
+\bibliography{references}
+
+\end{document}

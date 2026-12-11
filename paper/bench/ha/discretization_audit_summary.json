@@ -1,0 +1,49 @@
+{
+  "amsr_commit": "d77d805ef4995689d80581288a49937fbe5f6307",
+  "current_vs_saved_30_rmsd": {
+    "maximum_absolute_difference_angstrom": 0.0,
+    "median_absolute_difference_angstrom": 0.0
+  },
+  "decoder_max_confs": 500,
+  "encoder_30_mismatches_from_saved": 18065,
+  "runtime_seconds": 2031.6872271392494,
+  "sample_seed": 20260821,
+  "sample_size": 20000,
+  "sample_source": "strict random subsample of the existing 30,000-row ChEMBL3D audit panel",
+  "schemes": {
+    "15": {
+      "errors": 0,
+      "graph_mismatches": 0,
+      "maximum_rmsd_angstrom": 2.1759984329239743,
+      "median_rmsd_angstrom": 0.3189723089331274,
+      "p95_rmsd_angstrom": 0.7049848266828715,
+      "p99_rmsd_angstrom": 0.927013932884923,
+      "rmsd_over_1_2_angstrom": 32,
+      "successful_roundtrips": 20000,
+      "torsion_symbols": 24
+    },
+    "30": {
+      "errors": 0,
+      "graph_mismatches": 0,
+      "maximum_rmsd_angstrom": 1.7833037963722274,
+      "median_rmsd_angstrom": 0.3774726041105264,
+      "p95_rmsd_angstrom": 0.7924589714653975,
+      "p99_rmsd_angstrom": 1.0351217748213688,
+      "rmsd_over_1_2_angstrom": 67,
+      "successful_roundtrips": 20000,
+      "torsion_symbols": 12
+    },
+    "60": {
+      "errors": 0,
+      "graph_mismatches": 0,
+      "maximum_rmsd_angstrom": 2.8008360748488044,
+      "median_rmsd_angstrom": 0.5366413835051895,
+      "p95_rmsd_angstrom": 1.0526692094190941,
+      "p99_rmsd_angstrom": 1.3830539420582002,
+      "rmsd_over_1_2_angstrom": 487,
+      "successful_roundtrips": 20000,
+      "torsion_symbols": 6
+    }
+  },
+  "workers": 30
+}

@@ -1,0 +1,26 @@
+{
+ "ChEMBL": {
+  "molecules": 5000,
+  "encodings": 30000,
+  "pass": 30000,
+  "fail": 0,
+  "error": 0,
+  "all_pass": 5000
+ },
+ "FDA": {
+  "molecules": 1815,
+  "encodings": 10890,
+  "pass": 10890,
+  "fail": 0,
+  "error": 0,
+  "all_pass": 1815
+ },
+ "NP": {
+  "molecules": 1992,
+  "encodings": 11952,
+  "pass": 11952,
+  "fail": 0,
+  "error": 0,
+  "all_pass": 1992
+ }
+}
